@@ -1,0 +1,50 @@
+# Nginx do projeto (borda). Serve o public-volume (o que o Vite compilou), repassa /api/ ao nodeweb
+# tirando o prefixo e /socket.io/ ao nodewebsocket. Fica só na edge-network: não enxerga os bancos.
+upstream websocket_servers {
+    server nodewebsocket_host:3001;
+}
+
+server {
+    listen ${NGINX_PORT};
+
+    root /var/www/public;
+    index login.html;
+
+    client_max_body_size 10M;
+
+    # Métricas são só do Prometheus (pela data-network): de fora, 404
+    location = /metrics { return 404; }
+    location = /api/metrics { return 404; }
+
+    # A raiz leva ao login (a view confere o cookie e segue para a lista)
+    location = / { return 302 /login; }
+
+    # API: /api/login -> http://nodeweb_host:3000/login (a barra final no proxy_pass remove o /api/)
+    location /api/ {
+        proxy_pass http://nodeweb_host:3000/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # WebSocket (Socket.IO): repassa o Upgrade; o cookie auth_token vai junto no handshake
+    location /socket.io/ {
+        proxy_pass http://websocket_servers;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 1h;
+    }
+
+    # Views: /usuarios -> usuarios.html (cada view é uma página do Vite)
+    location / {
+        try_files $uri $uri.html $uri/ =404;
+    }
+
+    error_page 404 /404.html;
+}
