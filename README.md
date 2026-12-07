@@ -1,14 +1,16 @@
-# Na Régua · Prova 2 de Frontend
+# Prova 2 · Frontend · UNIFAAT 2026.2
 
-Barbearias de Piracaia e região: o cliente se cadastra, marca as barbearias que frequenta, agenda horários, busca barbearias e conversa no chat de cada barbearia.
+**Na Régua**: barbearias de Piracaia e região. O cliente se cadastra, marca as barbearias que frequenta, agenda horários, busca barbearias e conversa no chat de cada barbearia.
 
-Prova 2 da disciplina de Frontend (UNIFAAT, 2026.2, prof. Luan Tavares).
+## Grupo
 
-## Integrantes
+| Integrante | Nome | RA | GitHub | O que fez |
+| --- | --- | --- | --- | --- |
+| 1 | José Henrique Teixeira Luiz | 3225002 | https://github.com/zzin742 | tudo: API, websocket, workers, MCP, Docker, observabilidade e as 9 views |
 
-| Nome | RA |
-| --- | --- |
-| José Henrique Teixeira Luiz | 3225002 |
+## Tema
+
+Barbearias. Entidades: `users`, `barbershops`, `appointments` (e `messages` do chat). Relação N×N: `users` ↔ `barbershops` ("barbearias que frequento", pivô `barbershop_clients`). Relação 1×N: um usuário tem vários `appointments`. Imagem: campo `picture` de `users`.
 
 ## Domínio
 
@@ -37,16 +39,18 @@ cp .env.example .env
 docker compose up -d --build
 
 # 3. Tabelas, dados de demonstração e índice do Elasticsearch
-docker compose run --rm nodecommand-container migrate
-docker compose run --rm nodecommand-container seed
-docker compose run --rm nodecommand-container reindex
+docker compose run --rm nodecommand-container node _command.js migrate
+docker compose run --rm nodecommand-container node _command.js seed
+docker compose run --rm nodecommand-container node _command.js reindex
 ```
 
 O build do frontend roda **dentro** do container `nodevitecompiler-container` (`vite build --watch`) e grava no volume `public-volume`, que o Nginx serve. Não existe `npm run build` na máquina, e a pasta `public/` não vai para o git. Na primeira subida, espere uns 20 s pelo build antes de abrir o site.
 
+Variáveis do `.env` que **precisam ser preenchidas**: nenhuma (os valores do `.env.example` funcionam; troque as senhas e o `JWT_SECRET` se for publicar).
+
 Para apagar tudo e recriar do zero: `docker compose down -v`, depois os passos 2 e 3.
 
-### Acessos
+## Endereços
 
 | O quê | Endereço | Login |
 | --- | --- | --- |
@@ -56,9 +60,13 @@ Para apagar tudo e recriar do zero: `docker compose down -v`, depois os passos 2
 | Painel do RabbitMQ | http://localhost:15672 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` do `.env` |
 | Servidor MCP | http://localhost:3003/mcp | — |
 
+## Usuário de teste
+
+E-mail: `jose@naregua.com.br` · Senha: `senha123`
+
 Todo usuário do seed tem a senha `senha123`. José e Rafael frequentam a barbearia **Corte & Prosa**, então os dois entram na mesma sala de chat.
 
-### Portas publicadas
+## Portas publicadas
 
 | Porta | Container | Por quê |
 | --- | --- | --- |
@@ -70,7 +78,7 @@ Todo usuário do seed tem a senha `senha123`. José e Rafael frequentam a barbea
 
 Postgres, Elasticsearch, Redis e a porta AMQP do RabbitMQ **não têm `ports:`**: só a `data-network` chega neles.
 
-### Modo de desenvolvimento (HMR)
+## Modo de desenvolvimento (HMR)
 
 ```bash
 docker compose --profile dev up -d nodevitehmr-container
@@ -79,7 +87,7 @@ docker compose --profile dev up -d nodevitehmr-container
 
 ## Commands
 
-Rodam num container efêmero (`docker compose run --rm`), que some ao terminar.
+Rodam num container efêmero, que some ao terminar: `docker compose run --rm nodecommand-container node _command.js <comando>`. Sem comando, lista os disponíveis.
 
 | Comando | O que faz |
 | --- | --- |
@@ -102,9 +110,23 @@ Rodam num container efêmero (`docker compose run --rm`), que some ao terminar.
 | V8 · Busca | `/busca` | `GET /search/barbershops?q=` |
 | V9 · Chat da barbearia | `/chat` | websocket `chat:join`, `chat:message`, `chat:typing` + `GET /barbershops/:id/messages` |
 
-O frontend fica em `resources/` (React + TypeScript `strict`, uma entrada HTML por view). Para conferir a tipagem: `docker compose run --rm --entrypoint npx nodecommand-container tsc --noEmit`.
+O frontend fica em `resources/` (React + TypeScript `strict`, uma entrada HTML por view). Para conferir a tipagem: `docker compose run --rm nodecommand-container npx tsc --noEmit`.
 
-## Provas de cada servidor
+## Como provar cada servidor
+
+| Item | Comando ou clique | Resultado esperado |
+| --- | --- | --- |
+| Redes (fronteira e dados) | `docker network inspect naregua-edge-network naregua-data-network` | lista da seção 5 abaixo |
+| Banco escondido | `nc -zv localhost 5432` (e 9200, 6379, 5672) | recusa |
+| Volume de estáticos | `docker compose down -v && docker compose up -d --build` | o site volta sozinho (depois rode migrate, seed e reindex) |
+| Fila e worker | `docker compose logs nodeworkersyncelastic-container nodeworkersavemessage-container` | `SyncElasticJob` e `SaveMessageJob` rodando |
+| Websocket | duas janelas (José e Rafael) na sala Corte & Prosa | mensagem e "digitando…" nas duas |
+| Elasticsearch | tela Buscar, digite `navalah` | Navalha & Cia mesmo com erro de digitação |
+| Cache Redis | `curl -i` na listagem duas vezes (ou o selo da tela Clientes) | `X-Cache: MISS` e depois `HIT` |
+| MCP | `curl` do `tools/list` (seção 3) | 4 Tools |
+| Observabilidade | Grafana, painel "Na Régua · API, cache e jobs" | gráficos com tráfego |
+
+### Saídas coletadas
 
 Todas as saídas abaixo foram coletadas com o projeto rodando, depois de `docker compose down -v` e de subir de novo pelos passos acima.
 
@@ -263,6 +285,18 @@ X-Cache: HIT
 Qualquer escrita (cadastro, `PUT /me`, foto, CRUD de barbearia) apaga as chaves da entidade e a próxima leitura volta a ser `MISS`. A V2 e a V6 mostram o selo.
 
 ![Lista de clientes com o selo do cache](docs/img/usuarios.png)
+
+## Diagramas
+
+- Modelo de dados: [docs/modelo.md](docs/modelo.md)
+- Arquitetura: [docs/arquitetura.md](docs/arquitetura.md)
+
+## O que não ficou pronto
+
+Nada do que a prova pede ficou de fora. Observações:
+
+- O `nodecommand-container` não aparece no `docker network inspect` com a stack parada: ele só existe enquanto um comando roda (`docker compose run --rm`).
+- O websocket não expõe `/metrics`; o painel conta os Jobs despachados pela API (`SyncElasticJob`). Os `SaveMessageJob` aparecem nos logs do worker.
 
 ## Estrutura
 

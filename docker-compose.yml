@@ -99,11 +99,12 @@ services:
       data-network:
         aliases: [nodemcp_host]
 
-  # _command.js · unidade: Command. Efêmero: roda a pedido, com "docker compose run --rm nodecommand-container <comando>"
+  # _command.js · unidade: Command. Efêmero: roda a pedido, com
+  #   docker compose run --rm nodecommand-container node _command.js <comando>
   # (o profile impede que ele suba junto no "up"; o "run" o liga sozinho)
   nodecommand-container:
     <<: *node
-    entrypoint: ["node", "_command.js"]
+    command: ["node", "_command.js", "--help"]
     profiles: ["command"]
     depends_on:
       postgres-container: { condition: service_healthy }
