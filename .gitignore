@@ -1,0 +1,7 @@
+node_modules/
+public/
+storage/
+logs/
+.env
+.DS_Store
+*.log
